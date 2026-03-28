@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Diary App</title>
+
+<link rel="manifest" href="manifest.json">
+
+<style>
+:root {
+  --bg: #f9f9fb;
+  --text: #333;
+  --card: #fff;
+}
+
+body.dark {
+  --bg: #1e1f22;
+  --text: #eee;
+  --card: #2a2b2f;
+}
+
+body {
+  margin: 0;
+  padding: 15px;
+  font-family: sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.container { max-width: 600px; margin: auto; }
+
+.card {
+  background: var(--card);
+  padding: 15px;
+  border-radius: 15px;
+  margin-top: 12px;
+}
+
+select, textarea, input {
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  border-radius: 8px;
+}
+
+button {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  border: none;
+  background: #ffb6c1;
+}
+
+.top-bar {
+  display: flex;
+  justify-content: space-between;
+}
+
+.hidden { display: none; }
+
+img { width: 100%; margin-top: 10px; border-radius: 10px; }
+</style>
+</head>
+
+<body>
+
+<!-- 🔒 잠금 -->
+<div id="lockScreen">
+  <div class="container">
+    <h2>🔒 비밀번호</h2>
+    <input type="password" id="pw">
+    <button onclick="login()">열기</button>
+  </div>
+</div>
+
+<!-- 🔓 본문 -->
+<div id="app" class="hidden">
+  <div class="container">
+
+    <div class="top-bar">
+      <button onclick="toggleDark()">🌙</button>
+      <button onclick="logout()">🔒</button>
+    </div>
+
+    <h2>나의 기록 ✿</h2>
+
+    <!-- 작성 -->
+    <div class="card">
+      <input type="date" id="date">
+     
+      <!-- 📂 카테고리 -->
+      <select id="category">
+        <option value="일상">일상</option>
+        <option value="여행">여행</option>
+        <option value="생각">생각</option>
+      </select>
+
+      <textarea id="text" placeholder="기록..."></textarea>
+      <input type="file" id="file">
+      <button onclick="add()">추가</button>
+    </div>
+
+    <!-- 📂 필터 -->
+    <div class="card">
+      <select onchange="filterCategory(this.value)">
+        <option value="전체">전체</option>
+        <option value="일상">일상</option>
+        <option value="여행">여행</option>
+        <option value="생각">생각</option>
+      </select>
+    </div>
+
+    <!-- 목록 -->
+    <div id="list"></div>
+
+  </div>
+</div>
+
+<script>
+const PASSWORD = "1234";
+let currentFilter = "전체";
+
+function login() {
+  if (pw.value === PASSWORD) {
+    lockScreen.style.display = "none";
+    app.classList.remove("hidden");
+    render();
+  } else alert("틀림");
+}
+
+function logout(){ location.reload(); }
+
+function toggleDark(){ document.body.classList.toggle("dark"); }
+
+function toBase64(file){
+  return new Promise(res=>{
+    const r=new FileReader();
+    r.onload=()=>res(r.result);
+    r.readAsDataURL(file);
+  });
+}
+
+async function add(){
+  const text = document.getElementById("text").value;
+  const file = document.getElementById("file").files[0];
+  const category = document.getElementById("category").value;
+
+  if(!text) return alert("내용!");
+
+  let img="";
+  if(file) img = await toBase64(file);
+
+  const post = {
+    id: Date.now(),
+    date: date.value,
+    text,
+    img,
+    category
+  };
+
+  let data = JSON.parse(localStorage.posts||"[]");
+  data.unshift(post);
+  localStorage.posts = JSON.stringify(data);
+
+  render();
+  text.value="";
+  file.value="";
+}
+
+function del(id){
+  let data = JSON.parse(localStorage.posts||"[]");
+  data = data.filter(v=>v.id!==id);
+  localStorage.posts = JSON.stringify(data);
+  render();
+}
+
+function edit(id){
+  let data = JSON.parse(localStorage.posts||"[]");
+  let p = data.find(v=>v.id===id);
+
+  let t = prompt("수정", p.text);
+  if(t===null) return;
+
+  p.text = t;
+  localStorage.posts = JSON.stringify(data);
+  render();
+}
+
+function filterCategory(c){
+  currentFilter = c;
+  render();
+}
+
+function render(){
+  const list = document.getElementById("list");
+  let data = JSON.parse(localStorage.posts||"[]");
+
+  if(currentFilter !== "전체"){
+    data = data.filter(v=>v.category === currentFilter);
+  }
+
+  list.innerHTML="";
+
+  data.forEach(p=>{
+    const d=document.createElement("div");
+    d.className="card";
+
+    d.innerHTML=`
+      <div style="font-size:12px">${p.date||""} | ${p.category}</div>
+      <div>${p.text}</div>
+      ${p.img?`<img src="${p.img}">`:""}
+      <button onclick="edit(${p.id})">수정</button>
+      <button onclick="del(${p.id})">삭제</button>
+    `;
+    list.appendChild(d);
+  });
+}
+
+// 📱 서비스워커 등록
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js');
+}
+</script>
+
+</body>
+</html>
